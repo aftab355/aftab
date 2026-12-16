@@ -16,6 +16,29 @@ tracker, with no build step, like the rest of the repo.
 | Evening | For each goal: *Missed / Floor / Full / Planned rest*. A miss asks what got in the way and suggests an adjustment. Screen time from the phone's own report, mood, energy, one line on the day. **Plan tomorrow.** | Recording progress improves follow-through; a miss is data, not a verdict; planning before bed separates deciding from doing. |
 | Every 7th day | **Weekly review**: the numbers (as "X of Y days", never streaks), what worked, what got in the way, then keep / shrink / grow / change / drop each goal, with a sunk-cost check. Recheck the environment checklist. Send a report to your accountability partner. Week 4 adds a carry-over plan for term. | Goals change at reviews, not on bad days. |
 
+## Departments: the macro view
+
+Each part of your life is a department (Health, Tennis, Writing, Study…).
+Goals belong to one. The **Departments** page shows one line per department:
+its goals' consistency this week, a strip of the whole break, and, when a
+department is connected to one of your apps, what that app recorded. At the
+top, **Needs attention** lists only what's off track: a goal under half its
+floor this week, two or more days without a check-in, a connected app gone
+quiet. Everything else stays out of the way.
+
+Connected apps are read-only, and they also feed the evening check-in (an
+evidence line under each goal) and the weekly review and report.
+
+| Source | What it reads | Notes |
+|---|---|---|
+| Calorie tracker (this site, `/`) | Each day's net from the tracker's own model (eaten − maintenance − activity share), deficit or surplus, and weigh-ins. | Reads the tracker's sync server when its sync key is known, merged with this device's own log. The key is kept inside the encrypted notebook, so a phone that has never opened the tracker can still read it. |
+| FGTA tennis ladder | Matches you played and won, by day. You pick which player is you. | Public results, read with the ladder's publishable key. The ladder is in its offseason until March, so expect it to be quiet unless matches get logged. |
+
+Adding a source means one entry in `connectors.js`: a `fetchDays` that
+returns `{ "YYYY-MM-DD": signal }`, plus day and week wording. The
+script-writing app isn't connected yet; until it is, a Writing department
+runs on your goal check-ins.
+
 Goals are capped at three. Each one has: the real problem it solves, what will
 be measurably true on the last day, the daily input, the bad-day floor (10
 minutes or less), when and where, and the likely obstacle with an if-then
@@ -90,8 +113,9 @@ node break/dev-server.mjs
 ```
 
 Open http://localhost:8787/break/. It serves the repo and answers
-`/api/break` from memory, so sync works between browsers on this machine
-until the server stops. `localhost` counts as a secure page, so encryption and
+`/api/break` (and the calorie tracker's `/api/sync`) from memory, so sync and
+the calorie connection work between browsers on this machine until the
+server stops. `localhost` counts as a secure page, so encryption and
 device unlock work.
 
 ```bash

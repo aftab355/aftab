@@ -463,3 +463,39 @@ body.locked{
 @media (max-width:760px){ #toast{bottom:calc(124px + env(safe-area-inset-bottom))} }
 @media (prefers-reduced-motion:reduce){ #toast{transition:none} }
 @media (forced-colors:active){ .tick-bar,.mark,.cell{forced-color-adjust:none} }
+
+/* ───────── departments ───────── */
+.nav-short{display:none}
+@media (max-width:760px){
+  .nav-long{display:none}
+  .nav-short{display:inline}
+  .nav-bottom a[data-nav="method"]{display:none}
+}
+.attn-list{margin:0;padding-left:20px;max-width:70ch}
+.attn-list li{margin:0 0 6px}
+.attn-list li::marker{color:var(--noise)}
+.calm{font-weight:600;color:var(--ok)}
+.depts{display:flex;flex-direction:column;gap:12px}
+.dept{background:var(--sheet);border:1px solid var(--rule);border-radius:6px;padding:14px}
+.dept-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.dept-head h2{font-size:22px}
+.dept-src{font-size:13px;color:var(--ink-3)}
+.dept-src.on{color:var(--ok);font-weight:600}
+.dept-head .link{margin-left:auto}
+.dept-goals{display:flex;flex-direction:column;gap:4px;margin:10px 0 6px}
+.dept-goal{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14.5px;color:var(--ink-2)}
+.dept-week{font-weight:600;margin:6px 0}
+.dept-strip{display:grid;grid-template-columns:repeat(28,1fr);gap:3px;margin-top:10px;max-width:640px}
+.ds-cell{height:16px;border-radius:3px;border:1.5px dotted var(--rule-strong)}
+.ds-cell.wk{box-shadow:-3px 0 0 -1.5px var(--ink-3)}
+.ds-cell.logged{border:1.5px solid var(--ink-2)}
+.ds-cell.good{background:var(--ink);border:1.5px solid var(--ink)}
+.ds-cell.future{border-style:dotted;opacity:.5}
+.ds-cell.today{outline:2px solid var(--hl);outline-offset:1px}
+.dept-edit{margin-top:12px;padding-top:12px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.dept-picker{margin:14px 0 4px}
+.dept-picker .field-title{margin-bottom:6px}
+.evidence-line{font-size:13px;color:var(--ink-2);margin:4px 0 0 18px}
+.err{color:var(--noise)}
+.dept-facts{margin-top:10px}
+.sect > .row.wrap + form{margin-top:12px}

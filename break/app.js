@@ -18,6 +18,7 @@ import {
   InkPad, tools, setTool, onTools, undo, redo, clearHistory, onHistory,
   configureInk, applyMergedInk, peekInk, getInk, registerStamps, renderThumb, hasInk
 } from './ink.js';
+import { SOURCES, readSource, fgtaPlayers, localCalorieKey } from './connectors.js';
 
 /* ═════════════════════════ content ═════════════════════════ */
 
@@ -655,6 +656,8 @@ async function afterUnlock() {
     try { S.plain[k] = { ...(await V.openJSON(r.e)), u: r.u }; } catch { /* sealed with another key */ }
   }
   if (!S.syncKey && syncPossible()) S.syncKey = await V.openLocal('sync');
+  const calKey = localCalorieKey();
+  if (calKey && (S.plain.links || {}).calorieKey !== calKey) put('links', { calorieKey: calKey });
   document.body.classList.remove('locked');
   buildShell();
   armAutoLock();
@@ -685,12 +688,13 @@ const icon = (name, label) => {
 };
 
 const NAV = [
-  ['today', 'Today'], ['goals', 'Goals'], ['week', 'Review'], ['month', 'Month'], ['method', 'Method'], ['settings', 'Settings']
+  ['today', 'Today'], ['depts', 'Departments', 'Depts'], ['goals', 'Goals'], ['week', 'Review'], ['month', 'Month'], ['method', 'Method'], ['settings', 'Settings']
 ];
 
 function buildShell() {
   const nav = cls => el('nav', { class: cls, 'aria-label': 'Sections' },
-    NAV.map(([k, label]) => el('a', { href: '#/' + k, 'data-nav': k, class: k === 'method' || k === 'settings' ? 'minor' : '' }, label)));
+    NAV.map(([k, label, short]) => el('a', { href: '#/' + k, 'data-nav': k, class: k === 'method' || k === 'settings' ? 'minor' : '' },
+      short ? [el('span', { class: 'nav-long' }, label), el('span', { class: 'nav-short' }, short)] : label)));
   app().replaceChildren(
     el('header', { class: 'bar' },
       el('a', { class: 'brand', href: '#/today' }, 'Break Notebook'),
@@ -773,6 +777,7 @@ function route() {
   else if (!settings().start) { location.hash = '#/setup'; return; }
   else if (name === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(arg || '')) content = viewDay(arg);
   else if (name === 'goals') content = viewGoals();
+  else if (name === 'depts') content = viewDepts();
   else if (name === 'week') content = viewWeek(arg ? Math.min(Math.max(+arg || 1, 1), weeks()) : weekOf(clampToBreak(todayIso())));
   else if (name === 'month') content = viewMonth();
   else if (name === 'method') content = viewMethod();
@@ -1169,7 +1174,7 @@ function sectionEvening(date) {
       const v = (d.g || {})[g.id] || null;
       const why = (d.why || {})[g.id] || null;
       return el('div', { class: 'check-row' },
-        el('div', { class: 'check-goal' }, goalTag(g)),
+        el('div', { class: 'check-goal' }, goalTag(g), evidenceLine(g, date)),
         seg(STATES, v, nv => { put(key, { g: { ...(dayRec(date).g || {}), [g.id]: nv } }); paintChecks(); }),
         v === 'miss' && el('div', { class: 'why' },
           el('p', { class: 'why-lede' }, 'A miss is data, not a verdict. What got in the way?'),
@@ -1290,6 +1295,7 @@ function goalCard(g, open) {
           const t = details.querySelector('summary .goal-tag');
           if (t) t.replaceWith(goalTag({ ...g, label: e.target.value }));
         }, 400) })),
+      deptPicker(rk),
       ...GOAL_FIELDS.map(([f, title, hint, h]) => inkField({ id: `g.${g.id}.${f}`, h, title, hint, rk, field: f, grow: f !== 'title' })),
       smartBox,
       el('div', { class: 'row wrap gap goal-actions' },
@@ -1423,6 +1429,7 @@ function viewWeek(n) {
 
   page.append(section('The numbers', 'Consistency, not streaks: a missed day changes the count by one and nothing else.',
     goalRows.length ? goalRows : el('p', { class: 'hint' }, 'No goals were active this week.'),
+    deptWeekLines(a, b),
     el('dl', { class: 'facts' },
       el('dt', {}, 'Screen time, daily average'), el('dd', {}, delta(nums.screenAvg, prevNums && prevNums.screenAvg, minStr, true)),
       el('dt', {}, 'Mood, average'), el('dd', {}, nums.moodAvg == null ? '—' : nums.moodAvg.toFixed(1) + ' of 5'),
@@ -1471,7 +1478,7 @@ function viewWeek(n) {
   return page;
 }
 
-function weekSummary(n) {
+async function weekSummary(n) {
   const [a, b] = weekRange(n);
   const nums = weekNumbers(n);
   const dec = (S.plain['week.' + n] || {}).dec || {};
@@ -1485,15 +1492,225 @@ function weekSummary(n) {
   }
   if (nums.screenAvg != null) lines.push(`Screen time: ${minStr(nums.screenAvg)} a day on average`);
   lines.push(`Urges caught: ${nums.urges}. Offline: ${minStr(nums.offline)}.`);
+  for (const d of allDepts()) {
+    if (!SOURCES[d.source] || !SOURCES[d.source].fetchDays) continue;
+    try { lines.push(`${d.name}: ${await deptWeekText(d, a, b)}`); } catch { /* source unreachable: leave it out */ }
+  }
   return lines.join('\n');
 }
 async function shareWeek(n) {
-  const text = weekSummary(n);
+  const text = await weekSummary(n);
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
   } catch (err) { if (err && err.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(text); toast('Report copied. Paste it into a message.'); }
   catch { openSheet('Your report', () => el('pre', { class: 'report' }, text)); }
+}
+
+/* ═════════════════════════ departments ═════════════════════════ */
+
+/* Each part of life is a department. Goals belong to one; a department can
+   be connected to one of your apps, which reports in on its own. */
+
+const DEPT_PRESETS = [
+  ['Health', 'calorie'], ['Tennis', 'fgta'], ['Writing', 'none'], ['Study', 'none'], ['Work', 'none'], ['People', 'none']
+];
+const deptKey = id => 'dept.' + id;
+function allDepts() {
+  return Object.entries(S.plain)
+    .filter(([k, v]) => k.startsWith('dept.') && v && !v.archived)
+    .map(([k, v]) => ({ ...v, id: k.slice(5) }))
+    .sort((a, b) => (a.created || 0) - (b.created || 0));
+}
+const deptById = id => { const v = id && S.plain[deptKey(id)]; return v && !v.archived ? { ...v, id } : null; };
+const connected = d => !!(d && SOURCES[d.source] && SOURCES[d.source].fetchDays);
+const signals = (d, from, to) => readSource(d, from, to, { calorieKey: (S.plain.links || {}).calorieKey });
+
+function addDept(name, source = 'none') {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  put(deptKey(id), { name, source, created: Date.now() });
+  return id;
+}
+
+function deptPicker(rk) {
+  const box = el('div', { class: 'dept-picker' });
+  const paint = () => {
+    const cur = (S.plain[rk] || {}).dept || null;
+    const ds = allDepts();
+    box.replaceChildren(
+      el('div', { class: 'field-title' }, 'Department'),
+      ds.length
+        ? el('div', { class: 'row wrap gap-s' }, ds.map(d => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === d.id),
+          onclick: () => { put(rk, { dept: cur === d.id ? null : d.id }); paint(); } }, d.name)))
+        : el('p', { class: 'hint' }, 'No departments yet. ', el('a', { href: '#/depts' }, 'Set them up'), ' to see this goal next to the rest of your life.'));
+  };
+  paint();
+  return box;
+}
+
+/* "Calorie tracker: 480 kcal deficit" under a goal in the evening check-in. */
+function evidenceLine(g, date) {
+  const d = deptById(g.dept);
+  if (!connected(d)) return null;
+  const line = el('p', { class: 'evidence-line' }, `${SOURCES[d.source].label}: checking…`);
+  signals(d, date, date)
+    .then(sig => { line.textContent = `${SOURCES[d.source].label}: ${SOURCES[d.source].day(sig[date])}`; })
+    .catch(err => { line.textContent = `${SOURCES[d.source].label}: ${err.message}`; line.classList.add('err'); });
+  return line;
+}
+
+async function deptWeekText(d, a, b) {
+  const sig = await signals(d, a, b);
+  const list = [];
+  for (let s = a; s <= b && s <= todayIso(); s = addDays(s, 1)) list.push(sig[s]);
+  return SOURCES[d.source].week(list);
+}
+
+function deptWeekLines(a, b) {
+  const ds = allDepts().filter(connected);
+  if (!ds.length) return null;
+  const box = el('dl', { class: 'facts dept-facts' });
+  for (const d of ds) {
+    const dd = el('dd', {}, 'Checking…');
+    box.append(el('dt', {}, `${d.name} (${SOURCES[d.source].label})`), dd);
+    deptWeekText(d, a, b).then(t => { dd.textContent = t; }, err => { dd.textContent = err.message; dd.classList.add('err'); });
+  }
+  return box;
+}
+
+function deptStrip(d) {
+  const strip = el('div', { class: 'dept-strip', role: 'img', 'aria-label': `${d.name}, each day of the break` });
+  const today = todayIso();
+  const cells = [];
+  for (let i = 0; i < breakLen(); i++) {
+    const s = addDays(breakStart(), i);
+    const c = el('span', { class: 'ds-cell' + (s > today ? ' future' : '') + (s === today ? ' today' : '') + (i % 7 === 0 ? ' wk' : ''), title: `Day ${i + 1}, ${fmt(s)}` });
+    cells.push([s, c]);
+    strip.append(c);
+  }
+  const goals = activeGoals().filter(g => g.dept === d.id);
+  // Without a connected app, the strip shows the department's goal check-ins.
+  if (!connected(d)) {
+    for (const [s, c] of cells) {
+      if (s > today || !goals.length) continue;
+      const v = goals.map(g => (dayRec(s).g || {})[g.id]);
+      if (v.some(x => x === 'full' || x === 'floor')) c.classList.add('good');
+      else if (v.some(x => x)) c.classList.add('logged');
+      c.title += v.some(x => x) ? '' : ': not checked in';
+    }
+    return strip;
+  }
+  signals(d, breakStart(), breakEnd()).then(sig => {
+    const src = SOURCES[d.source];
+    for (const [s, c] of cells) {
+      const v = sig[s];
+      if (src.good(v)) c.classList.add('good'); else if (src.logged(v)) c.classList.add('logged');
+      c.title += ': ' + src.day(v);
+    }
+  }, err => { strip.after(el('p', { class: 'hint err' }, err.message)); });
+  return strip;
+}
+
+/* The few things worth a look, across every department. */
+async function attentionItems() {
+  const today = todayIso();
+  const items = [];
+  const [wa, wb] = weekRange(weekOf(clampToBreak(today)));
+  for (const g of activeGoals()) {
+    const st = goalStats(g, wa, wb);
+    if (st.counted >= 3 && st.hit / st.counted < 0.5) items.push(`${goalName(g)}: floor or better on ${st.hit} of ${days(st.counted)} this week. Shrink the floor, or check what keeps getting in the way.`);
+    let gap = 0;
+    for (let i = 1; i <= 3; i++) { const s = addDays(today, -i); if (s < breakStart() || !activeOn(g, s)) break; if (!(dayRec(s).g || {})[g.id]) gap++; else break; }
+    if (gap >= 2) items.push(`${goalName(g)}: no check-in for ${days(gap)}. Missing days aren’t failures, but unlogged ones are blind spots.`);
+  }
+  for (const d of allDepts().filter(connected)) {
+    if (!activeGoals().some(g => g.dept === d.id)) continue;
+    const look = d.source === 'fgta' ? 10 : 3;
+    try {
+      const from = addDays(today, -look);
+      const sig = await signals(d, from, today);
+      const src = SOURCES[d.source];
+      const any = Object.entries(sig).some(([k, v]) => k < today && src.logged(v));
+      if (!any) items.push(d.source === 'fgta' ? `${d.name}: no matches on the ladder in ${look} days.` : `${d.name}: nothing logged in the calorie tracker for ${look} days.`);
+    } catch { /* unreachable: shown on the card */ }
+  }
+  return items;
+}
+
+function viewDepts() {
+  const ds = allDepts();
+  const page = el('div', { class: 'page' },
+    el('h1', { class: 'page-title' }, 'Departments'),
+    el('p', { class: 'lede' }, 'Each part of your life, one line each. Goals belong to a department, and a connected app reports in on its own, so you see what happened instead of what you remember.'));
+
+  const attention = el('div', { class: 'attention' }, el('p', { class: 'hint' }, 'Checking…'));
+  page.append(section('Needs attention', 'Only what’s off track. Everything else is noise for today.', attention));
+  attentionItems().then(items => {
+    attention.replaceChildren(items.length
+      ? el('ul', { class: 'attn-list' }, items.slice(0, 5).map(t => el('li', {}, t)))
+      : el('p', { class: 'calm' }, 'Nothing needs attention.'));
+  });
+
+  const have = new Set(ds.map(d => d.name.toLowerCase()));
+  const presets = DEPT_PRESETS.filter(([name]) => !have.has(name.toLowerCase()));
+  const presetRow = presets.length && el('div', { class: 'row wrap gap' }, presets.map(([name, src]) => el('button', { class: 'btn', type: 'button', onclick: () => { addDept(name, src); route(); } },
+    src === 'none' ? name : `${name}: ${SOURCES[src].label}`)));
+  if (!ds.length) {
+    page.append(section('Start with a few', 'Pick the parts of your life you want in view. You can rename them, connect them to your apps, or add your own.', presetRow));
+  }
+
+  const [wa, wb] = weekRange(weekOf(clampToBreak(todayIso())));
+  const list = el('div', { class: 'depts' });
+  for (const d of ds) {
+    const goals = activeGoals().filter(g => g.dept === d.id);
+    const editor = el('div', { class: 'dept-edit', hidden: true });
+    const card = el('article', { class: 'dept' },
+      el('header', { class: 'dept-head' },
+        el('h2', {}, d.name),
+        el('span', { class: 'dept-src' + (connected(d) ? ' on' : '') }, connected(d) ? SOURCES[d.source].label : 'No app connected'),
+        el('button', { class: 'link small', type: 'button', onclick: () => { editor.hidden = !editor.hidden; if (!editor.hidden && !editor.childElementCount) buildDeptEditor(d, editor); } }, 'Edit')),
+      el('div', { class: 'dept-goals' },
+        goals.length
+          ? goals.map(g => { const st = goalStats(g, wa, wb); return el('div', { class: 'dept-goal' }, goalTag(g, { small: true }), el('span', {}, st.counted ? `${st.hit} of ${days(st.counted)} at floor or better this week` : 'no days yet this week')); })
+          : el('p', { class: 'hint' }, 'No active goal here. That’s fine: not every department needs one this month.')),
+      connected(d) && (() => { const p = el('p', { class: 'dept-week' }, 'This week: checking…'); deptWeekText(d, wa, wb).then(t => { p.textContent = 'This week: ' + t; }, err => { p.textContent = err.message; p.classList.add('err'); }); return p; })(),
+      deptStrip(d),
+      editor);
+    list.append(card);
+  }
+  if (ds.length) page.append(section('Your departments', `${ds.length} in view. The strip is the whole break: filled where it went well, outlined where something was logged.`, list));
+
+  const name = el('input', { type: 'text', placeholder: 'e.g. Music', maxlength: '30' });
+  const src = el('select', {}, Object.entries(SOURCES).map(([k, v]) => el('option', { value: k }, k === 'none' ? 'No app' : v.label)));
+  page.append(section('Add a department', null,
+    ds.length ? presetRow : null,
+    el('form', { class: 'row wrap gap', onsubmit: e => { e.preventDefault(); if (!name.value.trim()) return; addDept(name.value.trim(), src.value); route(); } },
+      name, src, el('button', { class: 'btn', type: 'submit' }, 'Add')),
+    el('p', { class: 'hint' }, 'Your script-writing app isn’t connected yet. Until it is, a Writing department works from your goal check-ins.')));
+  return page;
+}
+
+function buildDeptEditor(d, box) {
+  const rk = deptKey(d.id);
+  const name = el('input', { type: 'text', value: d.name, maxlength: '30' });
+  const src = el('select', {}, Object.entries(SOURCES).map(([k, v]) => el('option', { value: k, selected: k === (d.source || 'none') ? true : null }, k === 'none' ? 'No app' : v.label)));
+  const player = el('select', { hidden: d.source !== 'fgta' }, el('option', { value: '' }, 'Loading players…'));
+  const loadPlayers = () => fgtaPlayers().then(names => {
+    player.replaceChildren(el('option', { value: '' }, 'Which player are you?'), ...names.map(n => el('option', { value: n, selected: n === d.player ? true : null }, n)));
+  }, err => { player.replaceChildren(el('option', { value: '' }, err.message)); });
+  if (d.source === 'fgta') loadPlayers();
+  src.onchange = () => { player.hidden = src.value !== 'fgta'; if (src.value === 'fgta') loadPlayers(); };
+  box.append(
+    el('form', { class: 'row wrap gap', onsubmit: e => {
+      e.preventDefault();
+      put(rk, { name: name.value.trim() || d.name, source: src.value, player: src.value === 'fgta' ? player.value || null : null });
+      route();
+    } }, name, src, player, el('button', { class: 'btn primary', type: 'submit' }, 'Save')),
+    el('button', { class: 'link small', type: 'button', onclick: () => {
+      if (!confirm(`Remove ${d.name}? Its goals stay; they just lose the department.`)) return;
+      put(rk, { archived: true });
+      route();
+    } }, 'Remove department'));
 }
 
 /* ═════════════════════════ month ═════════════════════════ */
@@ -1731,6 +1948,7 @@ function viewSettings() {
             } }, 'Delete server copy')]
           : el('p', { class: 'hint' }, syncPossible() ? 'To turn sync on, lock the notebook and unlock it with your passphrase.' : 'Sync needs the website, not a saved file.')),
       syncPossible() && !S.syncKey && el('button', { class: 'btn', type: 'button', onclick: () => { localStorage.setItem('break/sync-wanted', '1'); lockNow(); } }, 'Lock and turn sync on')),
+    el('p', { class: 'hint' }, 'Why each part works the way it does: ', el('a', { href: '#/method' }, 'Method and evidence'), '.'),
     section('Pen', 'When a pen touches the page, fingers switch to scrolling so your palm doesn’t draw. The hand button in the toolbar switches it.',
       el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: tools.penOnly, onchange: e => setTool({ penOnly: e.target.checked }) }), el('span', {}, 'Pen only: fingers scroll'))),
     section('Backup', 'The file is encrypted, so it’s safe to keep anywhere. Opening it needs your passphrase.',
