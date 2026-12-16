@@ -9,7 +9,8 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      // Only this app's old caches: /break/ keeps its own on the same origin.
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('calorie-tracker-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -22,6 +23,8 @@ self.addEventListener('fetch', e => {
   // Never cache sync traffic — a replayed stale document has no business
   // being merged back in.
   if (url.pathname.startsWith('/api/')) return;
+  // The break notebook has its own service worker and offline cache.
+  if (url.pathname.startsWith('/break/')) return;
   // The Android app download is large and only fetched once; keep it out of the offline cache.
   if (url.pathname.endsWith('.apk')) return;
   e.respondWith(

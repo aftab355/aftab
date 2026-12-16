@@ -36,3 +36,15 @@
   [headers.values]
     Content-Type = "application/vnd.android.package-archive"
     Cache-Control = "no-cache"
+
+## The break notebook (/break/) has its own service worker and manifest; like
+## the tracker's, they must never be cached or the update check can't run.
+[[headers]]
+  for = "/break/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/break/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache"

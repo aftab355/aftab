@@ -6,6 +6,10 @@ week, and fold in your Samsung Health activity burn.
 Static site, no build step. `index.html` + `styles.css` + `app.js`, plus one
 Netlify Function for optional cross-device sync.
 
+The same site also serves the **Break Notebook** at `/break/`: a separate,
+encrypted, handwritten 28-day planner with its own sync function
+(`/api/break`). See [break/README.md](break/README.md).
+
 ## The calorie model
 
 ```
