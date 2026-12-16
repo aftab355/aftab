@@ -499,3 +499,9 @@ body.locked{
 .err{color:var(--noise)}
 .dept-facts{margin-top:10px}
 .sect > .row.wrap + form{margin-top:12px}
+
+/* ───────── keyboard mode ───────── */
+.input-mode{min-height:34px;margin-right:4px}
+.field.keys .typed-wrap{margin:0 0 6px}
+.field.keys textarea{font-size:16px;line-height:1.5;background:var(--sheet)}
+@media (max-width:760px){ .input-mode{padding:4px 8px;font-size:12.5px} }
