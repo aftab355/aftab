@@ -57,7 +57,7 @@ feature, how strong it is, and where popular advice overreaches.
   on: the pen writes and fingers scroll, so your palm doesn't draw. The hand
   button in the toolbar switches it. Without a stylus, fingers write, and the
   strip on the right of each writing area scrolls.
-- Every handwriting area has **Type instead** for when typing is easier.
+- **No stylus to hand?** Tap **Use keyboard** in the top bar (or Settings → Input). Every page becomes typing on that device, thought labels are counted with a tap, and **Write by hand** brings a pen area back. In pen mode, each area still has **Type instead**.
 - Undo and redo: toolbar, or `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z`.
 
 ## Lock and encryption

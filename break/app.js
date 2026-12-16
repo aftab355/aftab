@@ -135,6 +135,26 @@ const S = {
 };
 
 const settings = () => S.plain.settings || {};
+
+/* Pen or keyboard, chosen per device (no stylus to hand on the laptop, say). */
+const INPUT_KEY = 'break/input';
+const keyboardMode = () => { try { return localStorage.getItem(INPUT_KEY) === 'keys'; } catch { return false; } };
+function setKeyboardMode(on) {
+  try { localStorage.setItem(INPUT_KEY, on ? 'keys' : 'pen'); } catch { /* storage blocked */ }
+  paintInputBtn();
+  route();
+  toast(on ? 'Keyboard mode: every page takes typing.' : 'Pen mode: write by hand.');
+}
+function paintInputBtn() {
+  const b = $('#inputMode');
+  if (b) { b.textContent = keyboardMode() ? 'Use pen' : 'Use keyboard'; b.setAttribute('aria-pressed', String(keyboardMode())); }
+}
+/* Labels from the drawn dump plus any counted by tapping in keyboard mode. */
+const tagsOf = d => {
+  const out = { ...(d.tags || {}) };
+  for (const [k, v] of Object.entries(d.ktags || {})) out[k] = (out[k] || 0) + v;
+  return out;
+};
 const breakStart = () => settings().start || todayIso();
 const breakLen = () => settings().len || 28;
 const breakEnd = () => addDays(breakStart(), breakLen() - 1);
@@ -660,6 +680,7 @@ async function afterUnlock() {
   if (calKey && (S.plain.links || {}).calorieKey !== calKey) put('links', { calorieKey: calKey });
   document.body.classList.remove('locked');
   buildShell();
+  paintInputBtn();
   armAutoLock();
   addEventListener('hashchange', route);
   addEventListener('online', () => syncNow());
@@ -701,6 +722,7 @@ function buildShell() {
       nav('nav-top'),
       el('div', { class: 'bar-tools' },
         el('span', { id: 'syncDot', class: 'sync-dot', role: 'img', 'data-kind': 'off' }),
+        el('button', { id: 'inputMode', class: 'btn small input-mode', type: 'button', onclick: () => setKeyboardMode(!keyboardMode()) }),
         el('button', { class: 'icon-btn', type: 'button', title: 'Zoom out', onclick: () => openZoom(clampToBreak(todayIso())) }, icon('zoom', 'Zoom out')),
         el('button', { class: 'icon-btn', type: 'button', title: 'Lock now', onclick: lockNow }, icon('lock', 'Lock now')))),
     el('main', { id: 'view', tabindex: '-1' }),
@@ -789,7 +811,7 @@ function route() {
   for (const a of document.querySelectorAll('[data-nav]')) {
     if (a.dataset.nav === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  document.body.classList.toggle('has-ink', S.pads.length > 0);
+  document.body.classList.toggle('has-ink', S.pads.length > 0 && !keyboardMode());
   if (!rerenderWanted) window.scrollTo(0, 0);
 }
 
@@ -806,14 +828,21 @@ function inkField({ id, h = 220, paper = 'dots', title, hint, rk, field, grow = 
     class: 'typed', rows: '2', placeholder: 'Type here instead', value: typed,
     oninput: debounce(e => put(rk, { text: { ...(rec().text || {}), [field]: e.target.value } }), 400)
   });
-  const wrap = el('div', { class: 'typed-wrap', hidden: !typed }, ta);
-  const toggle = el('button', { class: 'link small', type: 'button', onclick: () => { wrap.hidden = !wrap.hidden; if (!wrap.hidden) ta.focus(); } }, 'Type instead');
-  return el('div', { class: 'field ' + cls },
+  const keys = keyboardMode();
+  const wrap = el('div', { class: 'typed-wrap', hidden: !typed && !keys }, ta);
+  if (keys) { ta.rows = String(Math.max(2, Math.min(10, Math.round(h / 70)))); ta.placeholder = 'Type here'; }
+  const padBox = el('div', { hidden: keys && !hasInk(peekInk(id)) }, pad.el);
+  if (keys) getInk(id).then(r => { if (hasInk(r)) padBox.hidden = false; });
+  const toggle = keys
+    ? el('button', { class: 'link small', type: 'button', onclick: () => { padBox.hidden = !padBox.hidden; } }, 'Write by hand')
+    : el('button', { class: 'link small', type: 'button', onclick: () => { wrap.hidden = !wrap.hidden; if (!wrap.hidden) ta.focus(); } }, 'Type instead');
+  if (keys) { wrap.classList.add('first'); }
+  return el('div', { class: 'field ' + cls + (keys ? ' keys' : '') },
     (title || hint) && el('div', { class: 'field-head' },
       el('div', {}, title && el('div', { class: 'field-title' }, title), hint && el('p', { class: 'hint' }, hint)),
       toggle),
     !title && !hint && el('div', { class: 'field-head bare' }, toggle),
-    pad.el, wrap);
+    keys ? [wrap, padBox] : [padBox, wrap]);
 }
 
 const goalKey = id => 'goal.' + id;
@@ -987,10 +1016,12 @@ function viewDay(date) {
 /* ── morning: clear your head ── */
 
 function tallyLine(date) {
-  const tags = dayRec(date).tags || {};
+  const tags = tagsOf(dayRec(date));
   const parts = Object.entries(tags).filter(([, n]) => n).sort((a, b) => b[1] - a[1])
     .map(([k, n]) => `${n} × ${STAMPS[k] ? STAMPS[k].label : k}`);
-  return el('p', { id: 'dumpTally', class: 'tally' }, parts.length ? 'Labelled today: ' + parts.join(', ') : 'Nothing labelled yet.');
+  const typed = Object.keys(dayRec(date).ktags || {}).length;
+  return el('p', { id: 'dumpTally', class: 'tally' }, parts.length ? 'Labelled today: ' + parts.join(', ') : 'Nothing labelled yet.',
+    typed ? [' ', el('button', { type: 'button', class: 'link small', onclick: () => { put('day.' + date, { ktags: {} }); $('#dumpTally').replaceWith(tallyLine(date)); } }, 'Clear tapped labels')] : null);
 }
 
 function sectionDump(date) {
@@ -1003,15 +1034,25 @@ function sectionDump(date) {
       const s = Math.floor((Date.now() - t0) / 1000);
       if (s < 60) { timer.dataset.phase = 'dump'; timer.textContent = `Dump: write whatever is looping. ${60 - s}s`; }
       else if (s < 120) {
-        if (timer.dataset.phase !== 'filter') setTool({ tool: 'stamp', stamp: 'noise' });
-        timer.dataset.phase = 'filter'; timer.textContent = `Filter: true? useful? or just habit? Stamp each line. ${120 - s}s`;
+        if (timer.dataset.phase !== 'filter' && !keyboardMode()) setTool({ tool: 'stamp', stamp: 'noise' });
+        timer.dataset.phase = 'filter';
+        timer.textContent = keyboardMode() ? `Filter: true? useful? or just habit? Tap a label for each thought. ${120 - s}s` : `Filter: true? useful? or just habit? Stamp each line. ${120 - s}s`;
       } else { clearInterval(iv); timer.dataset.phase = 'done'; timer.textContent = 'Done. Anything stamped “Act on it” can go in today’s three.'; }
     };
     tick();
     iv = setInterval(() => { if (!document.body.contains(timer)) return clearInterval(iv); tick(); }, 1000);
   };
   const stampBtn = k => el('button', { type: 'button', class: 'stamp-btn', 'data-stamp': k, style: `--s: var(${STAMPS[k].color})`, 'aria-pressed': 'false',
-    onclick: () => setTool(tools.tool === 'stamp' && tools.stamp === k ? { tool: 'pen', stamp: null } : { tool: 'stamp', stamp: k }) }, STAMPS[k].label);
+    onclick: () => {
+      if (keyboardMode()) {
+        const kt = { ...(dayRec(date).ktags || {}) };
+        kt[k] = (kt[k] || 0) + 1;
+        put('day.' + date, { ktags: kt });
+        $('#dumpTally').replaceWith(tallyLine(date));
+        return;
+      }
+      setTool(tools.tool === 'stamp' && tools.stamp === k ? { tool: 'pen', stamp: null } : { tool: 'stamp', stamp: k });
+    } }, STAMPS[k].label);
 
   return section('Clear your head', 'Two minutes. One minute to dump what’s looping, one minute to filter it. Thoughts are data, not orders.',
     el('div', { class: 'row gap' },
@@ -1377,7 +1418,7 @@ function weekNumbers(n) {
     if (d.mood) out.mood.push(d.mood);
     out.urges += d.urges || 0;
     out.offline += (d.offline || []).reduce((x, [p, q]) => x + (q - p), 0) / 60000;
-    for (const [k, v] of Object.entries(d.tags || {})) out.tags[k] = (out.tags[k] || 0) + v;
+    for (const [k, v] of Object.entries(tagsOf(d))) out.tags[k] = (out.tags[k] || 0) + v;
   }
   const avg = xs => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null);
   out.screenAvg = avg(out.screen);
@@ -1807,7 +1848,7 @@ function screenChart() {
 
 function patternChart() {
   const tot = {};
-  for (let i = 0; i < breakLen(); i++) for (const [k, v] of Object.entries(dayRec(addDays(breakStart(), i)).tags || {})) tot[k] = (tot[k] || 0) + v;
+  for (let i = 0; i < breakLen(); i++) for (const [k, v] of Object.entries(tagsOf(dayRec(addDays(breakStart(), i))))) tot[k] = (tot[k] || 0) + v;
   const rows = Object.entries(tot).filter(([k, v]) => v && STAMPS[k]).sort((a, b) => b[1] - a[1]);
   if (!rows.length) return section('Thought labels', null, el('p', { class: 'hint' }, 'Stamp thoughts in the morning dump and the totals appear here.'));
   const max = rows[0][1];
@@ -1949,6 +1990,8 @@ function viewSettings() {
           : el('p', { class: 'hint' }, syncPossible() ? 'To turn sync on, lock the notebook and unlock it with your passphrase.' : 'Sync needs the website, not a saved file.')),
       syncPossible() && !S.syncKey && el('button', { class: 'btn', type: 'button', onclick: () => { localStorage.setItem('break/sync-wanted', '1'); lockNow(); } }, 'Lock and turn sync on')),
     el('p', { class: 'hint' }, 'Why each part works the way it does: ', el('a', { href: '#/method' }, 'Method and evidence'), '.'),
+    section('Input on this device', 'Keyboard mode turns every page into typing, for when the stylus isn’t with you. The switch is also in the top bar.',
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: keyboardMode(), onchange: e => setKeyboardMode(e.target.checked) }), el('span', {}, 'Keyboard mode'))),
     section('Pen', 'When a pen touches the page, fingers switch to scrolling so your palm doesn’t draw. The hand button in the toolbar switches it.',
       el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: tools.penOnly, onchange: e => setTool({ penOnly: e.target.checked }) }), el('span', {}, 'Pen only: fingers scroll'))),
     section('Backup', 'The file is encrypted, so it’s safe to keep anywhere. Opening it needs your passphrase.',

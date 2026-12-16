@@ -1,6 +1,6 @@
 /* Offline shell for /break/. Bump CACHE on every deploy that changes these files.
  * Only this app's caches are touched: the calorie tracker at / has its own. */
-const CACHE = 'break-notebook-v2';
+const CACHE = 'break-notebook-v3';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './ink.js', './vault.js', './merge.mjs', './connectors.js', './manifest.webmanifest', './icons/icon-192.png'];
 
 self.addEventListener('install', e => {
