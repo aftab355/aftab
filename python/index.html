@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake charmer</title>
+<meta name="description" content="Learn Python, pandas and matplotlib in three days by writing code and beating bosses.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' fill='%23c6d444'/><path d='M1 1h6v3H3v1h4v2H1V3h4V2H1z' fill='%231d2611'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;700&family=Jersey+20&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <a class="logo" href="#map">Snake charmer</a>
+  <a id="bar" href="#map" aria-label="Progress, back to the map"></a>
+  <span id="count"></span>
+  <span id="py" role="status"></span>
+</header>
+<main id="map"></main>
+<main id="play" hidden>
+  <section id="teach"></section>
+  <section id="work">
+    <div id="edbar"><b>main.py</b><button id="reset" class="quiet">Start over</button><button id="run" title="Ctrl or Cmd + Enter">Run</button><button id="check" class="go" title="Ctrl or Cmd + Shift + Enter">Check</button></div>
+    <div id="editor"></div>
+    <div id="stepper" hidden></div>
+    <div id="tabs"><button data-t="term" class="on">Terminal</button><button data-t="charts">Charts</button><button id="stepbtn" class="quiet" disabled>Step through</button><button id="clear" class="quiet">Clear</button></div>
+    <div id="term"><div id="log" aria-live="polite"></div><form id="line"><label id="ps" for="cmd">&gt;&gt;&gt;</label><input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal"></form></div>
+    <div id="charts" hidden></div>
+  </section>
+</main>
+<dialog id="dlg"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/runmode/runmode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/closebrackets.js"></script>
+<script src="engine.js"></script>
+<script src="lessons-1.js"></script>
+<script src="lessons-2.js"></script>
+<script src="lessons-3.js"></script>
+<script src="sprites.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

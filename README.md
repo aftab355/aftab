@@ -10,6 +10,9 @@ The same site also serves the **Break Notebook** at `/break/`: a separate,
 encrypted, handwritten 28-day planner with its own sync function
 (`/api/break`). See [break/README.md](break/README.md).
 
+And **Snake charmer** at `/python/`: a playable three-day course in Python,
+pandas and matplotlib. See [python/README.md](python/README.md).
+
 ## The calorie model
 
 ```
